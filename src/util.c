@@ -1845,7 +1845,7 @@ SQLITE_OPT_INLINE u64 sqlite3Get8byte(const u8 *p){
   u64 x;
   memcpy(&x,p,8);
   return x;
-#elif SQLITE_BYTEORDER==1234 && GCC_VERSION>=4003000
+#elif SQLITE_BYTEORDER==1234 && GCC_VERSION>=4003000 && !defined(SQLITE_16BIT_SMALL)
   u64 x;
   memcpy(&x,p,8);
   return __builtin_bswap64(x);
@@ -1874,7 +1874,7 @@ SQLITE_OPT_INLINE u64 sqlite3Get8byte(const u8 *p){
 ** Byte-swap a 64-bit unsigned integer.
 */
 SQLITE_OPT_INLINE u64 sqlite3BSwap64(u64 x){
-#if SQLITE_BYTEORDER==1234 && GCC_VERSION>=4003000
+#if SQLITE_BYTEORDER==1234 && GCC_VERSION>=4003000 && !defined(SQLITE_16BIT_SMALL)
   return __builtin_bswap64(x);
 #elif SQLITE_BYTEORDER==1234 && MSVC_VERSION>=1300
   return _byteswap_uint64(x);

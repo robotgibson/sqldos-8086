@@ -1,0 +1,160 @@
+# Reproducible 16-bit Real-Mode MS-DOS Build for SQLite 3.56.0
+# Usage:
+#   make -f Makefile.dos          # Build build-dos/TEST16.EXE
+#   make -f Makefile.dos test     # Build and run unit tests in headless DOSBox
+#   make -f Makefile.dos clean    # Remove build artifacts
+
+CC_HOST   ?= cc
+CC_DOS    ?= ia16-elf-gcc
+TCLSH     ?= tclsh
+DOSBOX    ?= dosbox
+
+BUILD_DIR := build-dos
+GRAM_DIR  := $(BUILD_DIR)/grammar
+TSRC_DIR  := $(BUILD_DIR)/tsrc
+OBJ_DIR   := $(BUILD_DIR)/objs
+TARGET    := $(BUILD_DIR)/TEST16.EXE
+SHELL_EXE := $(BUILD_DIR)/SQLITE16.EXE
+
+OMIT_FLAGS := \
+  -DSQLITE_OMIT_LOAD_EXTENSION=1 \
+  -DSQLITE_OMIT_WAL=1 \
+  -DSQLITE_OMIT_FTS3=1 \
+  -DSQLITE_OMIT_FTS4=1 \
+  -DSQLITE_OMIT_FTS5=1 \
+  -DSQLITE_OMIT_RTREE=1 \
+  -DSQLITE_OMIT_JSON=1 \
+  -DSQLITE_OMIT_UTF16=1 \
+  -DSQLITE_OMIT_DEPRECATED=1 \
+  -DSQLITE_OMIT_PROGRESS_CALLBACK=1 \
+  -DSQLITE_OMIT_TRACE=1 \
+  -DSQLITE_OMIT_EXPLAIN=1 \
+  -DSQLITE_OMIT_AUTOVACUUM=1 \
+  -DSQLITE_OMIT_WINDOWFUNC=1 \
+  -DSQLITE_OMIT_CTE=1 \
+  -DSQLITE_OMIT_TRIGGER=1 \
+  -DSQLITE_OMIT_FOREIGN_KEY=1 \
+  -DSQLITE_OMIT_ALTERTABLE=1 \
+  -DSQLITE_OMIT_UPSERT=1 \
+  -DSQLITE_OMIT_REINDEX=1 \
+  -DSQLITE_OMIT_ANALYZE=1 \
+  -DSQLITE_OMIT_DATETIME_FUNCS=1 \
+  -DSQLITE_OMIT_AUTHORIZATION=1 \
+  -DSQLITE_OMIT_COMPLETE=1 \
+  -DSQLITE_OMIT_DECLTYPE=1 \
+  -DSQLITE_OMIT_COMPILEOPTION_DIAGS=1 -DSQLITE_OMIT_SHARED_CACHE=1 -DSQLITE_OMIT_FLAG_PRAGMAS=1 -DSQLITE_OMIT_BTREECOUNT=1 -DSQLITE_OMIT_LIKE_OPTIMIZATION=1 -DSQLITE_OMIT_AUTOMATIC_INDEX=1 -DSQLITE_OMIT_OR_OPTIMIZATION=1 -DSQLITE_OMIT_BETWEEN_OPTIMIZATION=1 -DSQLITE_OMIT_QUICKBALANCE=1 -DSQLITE_DISABLE_LFS=1 -DSQLITE_OMIT_CAST=1 -DSQLITE_OMIT_CHECK=1 -DSQLITE_OMIT_SCHEMA_PRAGMAS=1 -DSQLITE_OMIT_BUILTIN_TEST=1 -DSQLITE_UNTESTABLE=1 -DSQLITE_OMIT_INCRBLOB=1 -DSQLITE_OMIT_GET_TABLE=1 -DSQLITE_OMIT_TCL_VARIABLE=1 -DSQLITE_OMIT_LOCALTIME=1
+
+DOS_CFLAGS := -mcmodel=medium -Os -fno-jump-tables -fmerge-all-constants -w \
+  -I$(TSRC_DIR) -Ibuild-cov \
+  -DSQLITE_OS_OTHER=1 -DSQLITE_TEMP_STORE=0 \
+  -DSQLITE_THREADSAFE=0 \
+  -DSQLITE_ENABLE_8_3_NAMES=2 \
+  -DSQLITE_DEFAULT_LOOKASIDE=0,0 \
+  -DSQLITE_DEFAULT_PAGE_SIZE=512 -DSQLITE_DEFAULT_CACHE_SIZE=6 \
+  -DSQLITE_DEFAULT_MEMSTATUS=0 \
+  -DSQLITE_MAX_LENGTH=4096 -DSQLITE_MAX_PAGE_SIZE=1024 \
+  -DSQLITE_MAX_SQL_LENGTH=1024 -DYYSTACKDEPTH=40 \
+  -DSQLITE_16BIT_SMALL -DNDEBUG=1 \
+  $(OMIT_FLAGS)
+
+# Host build tools for slimmed grammar & keyword tables
+LEMON_BIN := $(GRAM_DIR)/lemon
+MKHASH_BIN := $(GRAM_DIR)/mkkeywordhash
+
+.PHONY: all shell test clean
+
+all: $(TARGET) $(SHELL_EXE)
+
+$(GRAM_DIR) $(TSRC_DIR) $(OBJ_DIR):
+	mkdir -p $@
+
+$(LEMON_BIN): tool/lemon.c tool/lempar.c | $(GRAM_DIR)
+	$(CC_HOST) -O2 tool/lemon.c -o $(LEMON_BIN)
+	cp tool/lempar.c $(GRAM_DIR)/
+
+$(GRAM_DIR)/parse.c $(GRAM_DIR)/parse.h: src/parse.y $(LEMON_BIN)
+	$(LEMON_BIN) -s \
+	  -DSQLITE_OMIT_WINDOWFUNC -DSQLITE_OMIT_CTE \
+	  -DSQLITE_OMIT_TRIGGER -DSQLITE_OMIT_FOREIGN_KEY \
+	  -DSQLITE_OMIT_VIEW -DSQLITE_OMIT_VIRTUALTABLE \
+	  -DSQLITE_OMIT_ATTACH -DSQLITE_OMIT_ALTERTABLE \
+	  -DSQLITE_OMIT_VACUUM -DSQLITE_OMIT_UPSERT \
+	  -DSQLITE_OMIT_REINDEX -DSQLITE_OMIT_ANALYZE \
+	  -DSQLITE_OMIT_EXPLAIN -DSQLITE_OMIT_PRAGMA \
+	  -Ttool/lempar.c src/parse.y -d$(GRAM_DIR)
+
+$(GRAM_DIR)/opcodes.h: $(GRAM_DIR)/parse.h src/vdbe.c tool/mkopcodeh.tcl
+	cat $(GRAM_DIR)/parse.h src/vdbe.c | $(TCLSH) tool/mkopcodeh.tcl > $@
+
+$(GRAM_DIR)/opcodes.c: $(GRAM_DIR)/opcodes.h tool/mkopcodec.tcl
+	$(TCLSH) tool/mkopcodec.tcl $(GRAM_DIR)/opcodes.h > $@
+
+$(MKHASH_BIN): tool/mkkeywordhash.c $(GRAM_DIR)/parse.h
+	$(CC_HOST) -O2 -I$(GRAM_DIR) \
+	  -DSQLITE_OMIT_WINDOWFUNC=1 -DSQLITE_OMIT_CTE=1 \
+	  -DSQLITE_OMIT_TRIGGER=1 -DSQLITE_OMIT_FOREIGN_KEY=1 \
+	  -DSQLITE_OMIT_ALTERTABLE=1 -DSQLITE_OMIT_UPSERT=1 \
+	  -DSQLITE_OMIT_REINDEX=1 -DSQLITE_OMIT_ANALYZE=1 \
+	  -DSQLITE_OMIT_VACUUM=1 \
+	  -DSQLITE_OMIT_ATTACH=1 -DSQLITE_OMIT_VIEW=1 \
+	  -DSQLITE_OMIT_VIRTUALTABLE=1 -DSQLITE_OMIT_EXPLAIN=1 \
+	  tool/mkkeywordhash.c -o $@
+
+$(GRAM_DIR)/keywordhash.h: $(MKHASH_BIN)
+	$(MKHASH_BIN) > $@
+
+# Sync patched src/ files into TSRC_DIR alongside generated headers
+$(TSRC_DIR)/.synced: $(GRAM_DIR)/parse.c $(GRAM_DIR)/opcodes.c $(GRAM_DIR)/keywordhash.h | $(TSRC_DIR)
+	cp build-cov/tsrc/*.c build-cov/tsrc/*.h $(TSRC_DIR)/
+	cp src/sqliteInt.h src/sqliteLimit.h src/global.c src/vdbe.c src/vdbeInt.h src/util.c src/func.c $(TSRC_DIR)/
+	cp $(GRAM_DIR)/parse.c $(GRAM_DIR)/parse.h \
+	   $(GRAM_DIR)/opcodes.c $(GRAM_DIR)/opcodes.h \
+	   $(GRAM_DIR)/keywordhash.h $(TSRC_DIR)/
+	touch $@
+
+$(OBJ_DIR)/.libbuilt: $(TSRC_DIR)/.synced src/os_dos.c src/pcache_dos.c | $(OBJ_DIR)
+	@rm -f $(OBJ_DIR)/*.o
+	@for f in $(TSRC_DIR)/*.c src/os_dos.c src/pcache_dos.c; do \
+	  base=$$(basename "$$f" .c); \
+	  case "$$base" in \
+	    shell|tclsqlite*|fts*|rtree|geopoly|icu|sqlite3session|sqlite3rbu|stmt|os_unix|os_win|os_kv|mutex_unix|mutex_w32) \
+	      continue ;; \
+	  esac; \
+	  $(CC_DOS) $(DOS_CFLAGS) -c "$$f" -o "$(OBJ_DIR)/$${base}.o" || exit 1; \
+	done
+	@touch $@
+
+$(TARGET): $(OBJ_DIR)/.libbuilt test/dos_unit_test.c
+	$(CC_DOS) $(DOS_CFLAGS) -c test/dos_unit_test.c -o $(OBJ_DIR)/dos_unit_test.o
+	$(CC_DOS) -mcmodel=medium -Wl,--relax $(OBJ_DIR)/*.o -li86 -o $(TARGET)
+	@rm -f $(OBJ_DIR)/dos_unit_test.o
+	@ia16-elf-strip --strip-all $@ 2>/dev/null || true
+	@python3 -c 'b=bytearray(open("$@","rb").read()); b[12:14]=b"\x00\x08"; open("$@","wb").write(b)'
+	@ls -lh $(TARGET)
+
+$(SHELL_EXE): $(OBJ_DIR)/.libbuilt tool/shell_dos.c
+	$(CC_DOS) $(DOS_CFLAGS) -c tool/shell_dos.c -o $(OBJ_DIR)/shell_dos.o
+	$(CC_DOS) -mcmodel=medium -Wl,--relax $(OBJ_DIR)/*.o -li86 -o $(SHELL_EXE)
+	@rm -f $(OBJ_DIR)/shell_dos.o
+	@ia16-elf-strip --strip-all $@ 2>/dev/null || true
+	@python3 -c 'b=bytearray(open("$@","rb").read()); b[12:14]=b"\x00\x08"; open("$@","wb").write(b)'
+	@ls -lh $(SHELL_EXE)
+
+shell: $(SHELL_EXE)
+
+test: $(TARGET) $(SHELL_EXE)
+	@python3 test/check_8086_opcodes.py $(OBJ_DIR)
+	@python3 test/test_shell_dos.py
+	@rm -f $(BUILD_DIR)/UNIT16.* $(BUILD_DIR)/HOST64.DB $(BUILD_DIR)/OUT.TXT
+	@sqlite3 $(BUILD_DIR)/HOST64.DB "PRAGMA page_size=512; CREATE TABLE host_tbl(id INT, score INT); INSERT INTO host_tbl VALUES(1,100),(2,200);"
+	@timeout 15s env SDL_VIDEODRIVER=dummy $(DOSBOX) \
+	  -c "config -set cpu cycles=max" \
+	  -c "mount c $(BUILD_DIR)" \
+	  -c "c:" \
+	  -c "TEST16.EXE > OUT.TXT" \
+	  -c "exit" >/dev/null
+	@cat $(BUILD_DIR)/OUT.TXT
+	@grep -q "0 failed" $(BUILD_DIR)/OUT.TXT
+
+clean:
+	rm -rf $(BUILD_DIR)

@@ -199,7 +199,11 @@ const unsigned char sqlite3CtypeMap[256] = {
 ** setting.)
 */
 #ifndef SQLITE_STMTJRNL_SPILL 
-# define SQLITE_STMTJRNL_SPILL (64*1024)
+# if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+#  define SQLITE_STMTJRNL_SPILL 2048
+# else
+#  define SQLITE_STMTJRNL_SPILL (64*1024)
+# endif
 #endif
 
 /*
@@ -398,7 +402,7 @@ int sqlite3Tuning[28] = {
 ** and incorrect behavior.
 */
 #ifndef SQLITE_OMIT_WSD
-int sqlite3PendingByte = 0x40000000;
+u32 sqlite3PendingByte = 0x40000000UL;
 #endif
 
 /*

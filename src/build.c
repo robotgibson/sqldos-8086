@@ -1783,29 +1783,29 @@ char sqlite3AffinityType(const char *zIn, Column *pCol){
     u8 x = *(u8*)zIn;
     h = (h<<8) + sqlite3UpperToLower[x];
     zIn++;
-    if( h==(('c'<<24)+('h'<<16)+('a'<<8)+'r') ){             /* CHAR */
+    if( h==((((u32)'c'<<24)+((u32)'h'<<16)+((u32)'a'<<8)+'r')) ){             /* CHAR */
       aff = SQLITE_AFF_TEXT;
       zChar = zIn;
-    }else if( h==(('c'<<24)+('l'<<16)+('o'<<8)+'b') ){       /* CLOB */
+    }else if( h==((((u32)'c'<<24)+((u32)'l'<<16)+((u32)'o'<<8)+'b')) ){       /* CLOB */
       aff = SQLITE_AFF_TEXT;
-    }else if( h==(('t'<<24)+('e'<<16)+('x'<<8)+'t') ){       /* TEXT */
+    }else if( h==((((u32)'t'<<24)+((u32)'e'<<16)+((u32)'x'<<8)+'t')) ){       /* TEXT */
       aff = SQLITE_AFF_TEXT;
-    }else if( h==(('b'<<24)+('l'<<16)+('o'<<8)+'b')          /* BLOB */
+    }else if( h==((((u32)'b'<<24)+((u32)'l'<<16)+((u32)'o'<<8)+'b'))          /* BLOB */
         && (aff==SQLITE_AFF_NUMERIC || aff==SQLITE_AFF_REAL) ){
       aff = SQLITE_AFF_BLOB;
       if( zIn[0]=='(' ) zChar = zIn;
 #ifndef SQLITE_OMIT_FLOATING_POINT
-    }else if( h==(('r'<<24)+('e'<<16)+('a'<<8)+'l')          /* REAL */
+    }else if( h==((((u32)'r'<<24)+((u32)'e'<<16)+((u32)'a'<<8)+'l'))          /* REAL */
         && aff==SQLITE_AFF_NUMERIC ){
       aff = SQLITE_AFF_REAL;
-    }else if( h==(('f'<<24)+('l'<<16)+('o'<<8)+'a')          /* FLOA */
+    }else if( h==((((u32)'f'<<24)+((u32)'l'<<16)+((u32)'o'<<8)+'a'))          /* FLOA */
         && aff==SQLITE_AFF_NUMERIC ){
       aff = SQLITE_AFF_REAL;
-    }else if( h==(('d'<<24)+('o'<<16)+('u'<<8)+'b')          /* DOUB */
+    }else if( h==((((u32)'d'<<24)+((u32)'o'<<16)+((u32)'u'<<8)+'b'))          /* DOUB */
         && aff==SQLITE_AFF_NUMERIC ){
       aff = SQLITE_AFF_REAL;
 #endif
-    }else if( (h&0x00FFFFFF)==(('i'<<16)+('n'<<8)+'t') ){    /* INT */
+    }else if( (h&0x00FFFFFF)==((((u32)'i'<<16)+((u32)'n'<<8)+'t')) ){    /* INT */
       aff = SQLITE_AFF_INTEGER;
       break;
     }

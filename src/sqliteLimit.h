@@ -134,7 +134,11 @@
 ** Not currently enforced.
 */
 #ifndef SQLITE_MAX_VDBE_OP
-# define SQLITE_MAX_VDBE_OP 250000000
+# if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+#  define SQLITE_MAX_VDBE_OP 16384
+# else
+#  define SQLITE_MAX_VDBE_OP 250000000
+# endif
 #endif
 
 /*
@@ -158,7 +162,11 @@
 ** altered using the SQLITE_DEFAULT_CACHE_SIZE compile-time options.
 */
 #ifndef SQLITE_DEFAULT_CACHE_SIZE
-# define SQLITE_DEFAULT_CACHE_SIZE  -2000
+# if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+#  define SQLITE_DEFAULT_CACHE_SIZE -32
+# else
+#  define SQLITE_DEFAULT_CACHE_SIZE -2000
+# endif
 #endif
 
 /*
@@ -204,7 +212,11 @@
 #ifdef SQLITE_MAX_PAGE_SIZE
 # undef SQLITE_MAX_PAGE_SIZE
 #endif
-#define SQLITE_MAX_PAGE_SIZE 65536
+#if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+# define SQLITE_MAX_PAGE_SIZE 2048
+#else
+# define SQLITE_MAX_PAGE_SIZE 65536
+#endif
 
 
 /*
@@ -255,7 +267,11 @@
 ** operator.
 */
 #ifndef SQLITE_MAX_LIKE_PATTERN_LENGTH
-# define SQLITE_MAX_LIKE_PATTERN_LENGTH 50000
+# if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+#  define SQLITE_MAX_LIKE_PATTERN_LENGTH 1024
+# else
+#  define SQLITE_MAX_LIKE_PATTERN_LENGTH 50000
+# endif
 #endif
 
 /*
@@ -293,7 +309,11 @@
 ** this limit.
 */
 #ifndef SQLITE_MAX_SCHEMA
-# define SQLITE_MAX_SCHEMA 10000000
+# if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+#  define SQLITE_MAX_SCHEMA 16384
+# else
+#  define SQLITE_MAX_SCHEMA 10000000
+# endif
 #endif
 
 /*
@@ -335,7 +355,11 @@
 # endif
 #endif
 #ifndef SQLITE_MAX_CTES
-# define SQLITE_MAX_CTES 1000000
+# if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+#  define SQLITE_MAX_CTES 256
+# else
+#  define SQLITE_MAX_CTES 1000000
+# endif
 #endif
 #if SQLITE_DEFAULT_CTES>SQLITE_MAX_CTES
 # undef SQLITE_MAX_CTES

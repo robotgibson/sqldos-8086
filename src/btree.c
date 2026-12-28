@@ -2744,7 +2744,7 @@ int sqlite3BtreeOpen(
     /* EVIDENCE-OF: R-51873-39618 The page size for a database file is
     ** determined by the 2-byte integer located at an offset of 16 bytes from
     ** the beginning of the database file. */
-    pBt->pageSize = (zDbHeader[16]<<8) | (zDbHeader[17]<<16);
+    pBt->pageSize = (((u32)zDbHeader[16])<<8) | (((u32)zDbHeader[17])<<16);
     if( pBt->pageSize<512 || pBt->pageSize>SQLITE_MAX_PAGE_SIZE
          || ((pBt->pageSize-1)&pBt->pageSize)!=0 ){
       pBt->pageSize = 0;
@@ -3408,7 +3408,7 @@ static int lockBtree(BtShared *pBt){
     /* EVIDENCE-OF: R-51873-39618 The page size for a database file is
     ** determined by the 2-byte integer located at an offset of 16 bytes from
     ** the beginning of the database file. */
-    pageSize = (page1[16]<<8) | (page1[17]<<16);
+    pageSize = (((u32)page1[16])<<8) | (((u32)page1[17])<<16);
     /* EVIDENCE-OF: R-25008-21688 The size of a page is a power of two
     ** between 512 and 65536 inclusive. */
     if( ((pageSize-1)&pageSize)!=0

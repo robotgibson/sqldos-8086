@@ -233,7 +233,7 @@
 #ifndef __has_extension
 # define __has_extension(x) 0     /* compatibility with non-clang compilers */
 #endif
-#if GCC_VERSION>=4007000 || __has_extension(c_atomic)
+#if !defined(__ia16__) && (GCC_VERSION>=4007000 || __has_extension(c_atomic))
 # define SQLITE_ATOMIC_INTRINSICS 1
 # define AtomicLoad(PTR)       __atomic_load_n((PTR),__ATOMIC_RELAXED)
 # define AtomicStore(PTR,VAL)  __atomic_store_n((PTR),(VAL),__ATOMIC_RELAXED)
@@ -909,6 +909,12 @@
 #endif
 typedef sqlite_int64 i64;          /* 8-byte signed integer */
 typedef sqlite_uint64 u64;         /* 8-byte unsigned integer */
+#if defined(__MSDOS__) || defined(__ia16__)
+# undef UINT32_TYPE
+# undef INT32_TYPE
+# define UINT32_TYPE unsigned long int
+# define INT32_TYPE long int
+#endif
 typedef UINT32_TYPE u32;           /* 4-byte unsigned integer */
 typedef UINT16_TYPE u16;           /* 2-byte unsigned integer */
 typedef INT16_TYPE i16;            /* 2-byte signed integer */
@@ -1084,8 +1090,13 @@ typedef INT16_TYPE LogEst;
 ** These macros are designed to work correctly on both 32-bit and 64-bit
 ** compilers.
 */
-#define LARGEST_INT64  (0xffffffff|(((i64)0x7fffffff)<<32))
-#define LARGEST_UINT64 (0xffffffff|(((u64)0xffffffff)<<32))
+#if defined(SQLITE_16BIT_SMALL)
+# define LARGEST_INT64  ((i64)0x7fff)
+# define LARGEST_UINT64 ((u64)0xffff)
+#else
+# define LARGEST_INT64  (0xffffffff|(((i64)0x7fffffff)<<32))
+# define LARGEST_UINT64 (0xffffffff|(((u64)0xffffffff)<<32))
+#endif
 #define SMALLEST_INT64 (((i64)-1) - LARGEST_INT64)
 
 /*
@@ -1127,7 +1138,9 @@ typedef INT16_TYPE LogEst;
 ** underlying malloc() implementation might return us 4-byte aligned
 ** pointers.  In that case, only verify 4-byte alignment.
 */
-#ifdef SQLITE_4_BYTE_ALIGNED_MALLOC
+#if defined(SQLITE_16BIT_SMALL) || defined(SQLITE_16BIT_WIDE)
+# define EIGHT_BYTE_ALIGNMENT(X)   ((((uptr)(X) - (uptr)0)&1)==0)
+#elif defined(SQLITE_4_BYTE_ALIGNED_MALLOC)
 # define EIGHT_BYTE_ALIGNMENT(X)   ((((uptr)(X) - (uptr)0)&3)==0)
 #else
 # define EIGHT_BYTE_ALIGNMENT(X)   ((((uptr)(X) - (uptr)0)&7)==0)
@@ -1744,7 +1757,7 @@ struct sqlite3 {
   Db *aDb;                      /* All backends */
   int nDb;                      /* Number of backends currently in use */
   u32 mDbFlags;                 /* flags recording internal state */
-  u64 flags;                    /* flags settable by pragmas. See below */
+  unsigned long long flags;     /* flags settable by pragmas. See below */
   i64 lastRowid;                /* ROWID of most recent insert (see above) */
   i64 szMmap;                   /* Default mmap_size setting */
   u32 nSchemaLock;              /* Do not reset the schema when non-zero */
@@ -1902,7 +1915,7 @@ struct sqlite3 {
 ** upper 32 bits are included in the argument.  Necessary because some
 ** C-compilers still do not accept LL integer literals.
 */
-#define HI(X)  ((u64)(X)<<32)
+#define HI(X)  ((unsigned long long)(X)<<32)
 
 /*
 ** Possible values for the sqlite3.flags.
@@ -5683,7 +5696,7 @@ extern SQLITE_WSD struct Sqlite3Config sqlite3Config;
 extern FuncDefHash sqlite3BuiltinFunctions;
 extern const sqlite3_str sqlite3OomStr;
 #ifndef SQLITE_OMIT_WSD
-extern int sqlite3PendingByte;
+extern u32 sqlite3PendingByte;
 #endif
 #endif /* SQLITE_AMALGAMATION */
 #ifdef VDBE_PROFILE

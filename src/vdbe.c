@@ -3929,7 +3929,7 @@ case OP_MakeRecord: {
         }
         len = sqlite3SmallTypeSizes[serial_type];
         assert( len>=1 && len<=8 && len!=5 && len!=7 );
-#if SQLITE_BYTEORDER==1234
+#if SQLITE_BYTEORDER==1234 && !defined(SQLITE_16BIT_SMALL)
         v = sqlite3BSwap64(v);
         if( OVERRUN ){
           static const u8 aShift[] = { 0, 56, 48, 40, 32, 16, 0, 0 };
@@ -5864,7 +5864,7 @@ case OP_NewRowid: {           /* out2 */
     */
     assert( pC->isTable );
 
-#ifdef SQLITE_32BIT_ROWID
+#if defined(SQLITE_32BIT_ROWID) || defined(SQLITE_16BIT_SMALL)
 #   define MAX_ROWID 0x7fffffff
 #else
     /* Some compilers complain about constants of the form 0x7fffffffffffffff.
