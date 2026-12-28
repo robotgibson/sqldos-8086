@@ -1,3 +1,5 @@
+> **16-Bit MS-DOS / Intel 8086 Port (`sqldos-8086`):** See **[README-DOS.md](README-DOS.md)** for architecture & limits and **[INSTALL-DOS.md](INSTALL-DOS.md)** for build & floppy setup.
+
 <h1 align="center">SQLite Source Repository</h1>
 
 This repository contains the complete source code for the
@@ -427,3 +429,9 @@ with geographically distributed backups at
 Contact the SQLite developers through the
 [SQLite Forum](https://sqlite.org/forum/).  In an emergency, you
 can send private email to the lead developer at drh at sqlite dot org.
+## License
+
+Dual-licensed under **`CC0-1.0 OR MIT`** at your option:
+
+- [CC0 1.0 Universal](LICENSE-CC0) (Public Domain Dedication)
+- [MIT License](LICENSE-MIT)
