@@ -1,0 +1,72 @@
+# Build a bootable 1.44 MB FreeDOS 1.4 + SQLite 3.56.0 floppy image
+# Usage:
+#   make -f Makefile.floppy          # Build build-dos/SQLITE16.IMG
+#   make -f Makefile.floppy boot     # Boot build-dos/SQLITE16.IMG in DOSBox
+#   make -f Makefile.floppy qemu     # Boot build-dos/SQLITE16.IMG in QEMU
+#   make -f Makefile.floppy clean    # Remove floppy image and staging files
+
+NASM      ?= nasm
+MKFS_FAT  ?= mkfs.fat
+DOSBOX    ?= dosbox
+QEMU      ?= qemu-system-i386
+DL_DOS    ?= /usr/libexec/dosemu/dosemu-downloaddos
+
+BUILD_DIR := build-dos
+CACHE_DIR := .floppy_cache
+STAGE_DIR := $(BUILD_DIR)/floppy_stage
+SHELL_EXE := $(BUILD_DIR)/SQLITE16.EXE
+FLOPPY    := $(BUILD_DIR)/SQLITE16.IMG
+
+.PHONY: all boot qemu clean
+
+all: $(FLOPPY)
+
+$(SHELL_EXE):
+	$(MAKE) -f Makefile.dos shell
+
+$(CACHE_DIR)/.fetched:
+	mkdir -p $(CACHE_DIR)
+	@if [ ! -f $(CACHE_DIR)/kernel.zip ] || [ ! -f $(CACHE_DIR)/freecom.zip ] || [ ! -f $(CACHE_DIR)/fdxms.zip ]; then \
+	  if [ -d $(BUILD_DIR)/floppy_tmp/fd_dl ]; then \
+	    cp -n $(BUILD_DIR)/floppy_tmp/fd_dl/*.zip $(CACHE_DIR)/ 2>/dev/null || true; \
+	  fi; \
+	fi
+	@if [ ! -f $(CACHE_DIR)/kernel.zip ]; then \
+	  $(DL_DOS) -o freedos14 -d $(CACHE_DIR); \
+	fi
+	touch $@
+
+$(FLOPPY): $(SHELL_EXE) $(CACHE_DIR)/.fetched
+	rm -rf $(STAGE_DIR) $(FLOPPY)
+	mkdir -p $(STAGE_DIR)/unpack
+	unzip -qo $(CACHE_DIR)/kernel.zip -d $(STAGE_DIR)/unpack
+	unzip -qo $(CACHE_DIR)/freecom.zip -d $(STAGE_DIR)/unpack
+	unzip -qo $(CACHE_DIR)/fdxms.zip -d $(STAGE_DIR)/unpack
+	unzip -jo $(STAGE_DIR)/unpack/SOURCE/KERNEL/SOURCES.ZIP "*boot.asm" -d $(STAGE_DIR)
+	$(NASM) -DISFAT12=1 -DLBA_TEST_OFFSET=0x30 -f bin $(STAGE_DIR)/boot.asm -o $(STAGE_DIR)/boot12.bin
+	$(MKFS_FAT) -F 12 -n "SQLITE16" -C $(FLOPPY) 1440
+	python3 -c 'b=open("$(STAGE_DIR)/boot12.bin","rb").read(); img=bytearray(open("$(FLOPPY)","rb").read()); img[0:3]=b[0:3]; img[62:512]=b[62:512]; open("$(FLOPPY)","wb").write(img)'
+	python3 -c 'open("$(STAGE_DIR)/CONFIG.SYS","wb").write(b"DOS=HIGH,UMB\r\nFILES=20\r\nBUFFERS=10\r\nDEVICE=A:\\FDXMS.SYS\r\n")'
+	python3 -c 'open("$(STAGE_DIR)/DEMO.SQL","wb").write(b"CREATE TABLE IF NOT EXISTS systems(id INTEGER PRIMARY KEY, name TEXT, year INT, ram_kb INT);\r\nINSERT OR IGNORE INTO systems VALUES(1, \x27IBM PC 5150\x27, 1981, 64);\r\nINSERT OR IGNORE INTO systems VALUES(2, \x27IBM PC/AT 5170\x27, 1984, 512);\r\nINSERT OR IGNORE INTO systems VALUES(3, \x27Compaq Deskpro 386\x27, 1986, 1024);\r\nSELECT name, year, ram_kb FROM systems ORDER BY year;\r\n")'
+	python3 -c 'open("$(STAGE_DIR)/AUTOEXEC.BAT","wb").write(b"@ECHO OFF\r\nCLS\r\nECHO =====================================================\r\nECHO  FreeDOS 1.4 + SQLite 3.56.0 (16-Bit Real-Mode Port)\r\nECHO =====================================================\r\nECHO.\r\nECHO Starting in 3 seconds...\r\nSLEEP3.COM\r\nECHO Running DEMO.SQL against A:\\DEMO.DB ...\r\nSQLITE16.EXE A:\\DEMO.DB < DEMO.SQL\r\nECHO.\r\nECHO Querying persisted database via batch command:\r\nSQLITE16.EXE A:\\DEMO.DB \"SELECT COUNT(*) AS systems, SUM(ram_kb) AS total_kb FROM systems;\"\r\nECHO.\r\nECHO Launch interactive shell anytime with: SQLITE16.EXE DEMO.DB\r\n")'
+	mcopy -o -i $(FLOPPY) $$(find $(STAGE_DIR)/unpack -iname "kernl86.sys" | head -n 1) ::KERNEL.SYS
+	mcopy -o -i $(FLOPPY) $$(find $(STAGE_DIR)/unpack -iname "command.com" | head -n 1) ::COMMAND.COM
+	mcopy -o -i $(FLOPPY) $$(find $(STAGE_DIR)/unpack -iname "fdxms.sys" | head -n 1) ::FDXMS.SYS
+	mcopy -o -i $(FLOPPY) $(STAGE_DIR)/CONFIG.SYS ::CONFIG.SYS
+	python3 -c 'open("$(STAGE_DIR)/SLEEP3.COM","wb").write(bytes([0x31,0xC0,0xCD,0x1A,0x89,0xD3,0x83,0xC3,0x37,0x31,0xC0,0xCD,0x1A,0x39,0xDA,0x72,0xF8,0xC3]))'
+	mcopy -o -i $(FLOPPY) $(STAGE_DIR)/SLEEP3.COM ::SLEEP3.COM
+	mcopy -o -i $(FLOPPY) $(STAGE_DIR)/AUTOEXEC.BAT ::AUTOEXEC.BAT
+	mcopy -o -i $(FLOPPY) $(STAGE_DIR)/DEMO.SQL ::DEMO.SQL
+	mcopy -o -i $(FLOPPY) $(SHELL_EXE) ::SQLITE16.EXE
+	mdir -i $(FLOPPY) ::
+
+boot: $(FLOPPY)
+	@mkdir -p $(STAGE_DIR)
+	@python3 -c 'open("$(STAGE_DIR)/SLEEP3.COM","wb").write(bytes([0x31,0xC0,0xCD,0x1A,0x89,0xD3,0x83,0xC3,0x37,0x31,0xC0,0xCD,0x1A,0x39,0xDA,0x72,0xF8,0xC3]))'
+	$(DOSBOX) -c "config -set cpu cycles=max" -c "mount c $(CURDIR)/$(STAGE_DIR)" -c "c:" -c "ECHO Booting SQLITE16.IMG in 3 seconds..." -c "SLEEP3.COM" -c "boot $(CURDIR)/$(FLOPPY)"
+
+qemu: $(FLOPPY)
+	$(QEMU) -m 4 -fda $(FLOPPY) -boot a
+
+clean:
+	rm -rf $(STAGE_DIR) $(FLOPPY)

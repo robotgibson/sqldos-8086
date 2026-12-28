@@ -1,0 +1,19 @@
+# Recorded media files
+*.mkv
+*.mp4
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Editor / OS clutter
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# 16-bit DOS & coverage build artifacts
+build-cov/
+build-dos/
+.floppy_cache/
