@@ -125,7 +125,21 @@ static malloc_zone_t* _sqliteZone_;
 ** cases of nByte<=0 will be intercepted and dealt with by higher level
 ** routines.
 */
+#if defined(__MSDOS__) && defined(SQLITE_16BIT_SMALL)
+extern void *sbrk(int);
+static int dosHasNearStackGuard(int nByte){
+  unsigned int sp_r;
+  unsigned int brk_r = (unsigned int)sbrk(0);
+  unsigned int need = (nByte > 0 ? (unsigned int)nByte : 0U) + 4096U;
+  __asm__ volatile ("mov %%sp, %0" : "=r"(sp_r));
+  return (sp_r > brk_r) && ((sp_r - brk_r) > need);
+}
+#endif
+
 static void *sqlite3MemMalloc(int nByte){
+#if defined(__MSDOS__) && defined(SQLITE_16BIT_SMALL)
+  if( !dosHasNearStackGuard(nByte) ) return 0;
+#endif
 #ifdef SQLITE_MALLOCSIZE
   void *p;
   testcase( ROUND8(nByte)==nByte );
@@ -198,6 +212,9 @@ static int sqlite3MemSize(void *pPrior){
 ** routines and redirected to xFree.
 */
 static void *sqlite3MemRealloc(void *pPrior, int nByte){
+#if defined(__MSDOS__) && defined(SQLITE_16BIT_SMALL)
+  if( !dosHasNearStackGuard(nByte) ) return 0;
+#endif
 #ifdef SQLITE_MALLOCSIZE
   void *p = SQLITE_REALLOC(pPrior, nByte);
   if( p==0 ){
